@@ -41,6 +41,18 @@ type Model = (typeof MODELS)[number];
  * 30 %, deux fois plus que celui des deux autres.
  */
 const SUN_MODELS: readonly Model[] = ['icon_seamless', 'ecmwf_ifs025'];
+/**
+ * Poids des modèles pour la température (et la température humide, qui doit
+ * rester cohérente avec elle). ICON compte double : comparé aux relevés des
+ * postes, il est le plus juste des trois, et les deux autres sont en moyenne
+ * trop froids, surtout au-dessus de 2 000 m. Une donnée d'entrée, la même
+ * pour les trois pratiques.
+ */
+const TEMP_WEIGHTS: Record<Model, number> = {
+  meteofrance_seamless: 1,
+  icon_seamless: 2,
+  ecmwf_ifs025: 1,
+};
 /** Jours passés récupérés pour initialiser l'état de la neige. */
 const PAST_DAYS = 10;
 const FORECAST_DAYS = 16;
@@ -135,8 +147,24 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
   const mean = (variable: Variable, index: number): number | null =>
     meanOf(members(variable, index));
 
+  /** Moyenne pondérée des modèles qui vont jusqu'à cette heure. */
+  const meanTemp = (
+    variable: 'temperature_2m' | 'wet_bulb_temperature_2m',
+    index: number,
+  ): number | null => {
+    let total = 0;
+    let weights = 0;
+    for (const model of MODELS) {
+      const value = valueOf(variable, model, index);
+      if (value === null) continue;
+      total += value * TEMP_WEIGHTS[model];
+      weights += TEMP_WEIGHTS[model];
+    }
+    return weights === 0 ? null : total / weights;
+  };
+
   return hourly.time.flatMap((time, index): HourlyInput[] => {
-    const tempC = mean('temperature_2m', index);
+    const tempC = meanTemp('temperature_2m', index);
     // Au-delà de l'horizon de tous les modèles, on s'arrête là.
     if (tempC === null) return [];
     const windKmh = mean('wind_speed_10m', index) ?? 0;
@@ -153,7 +181,7 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
       {
         time,
         tempC: round(tempC, 1),
-        wetBulbC: round(mean('wet_bulb_temperature_2m', index) ?? tempC, 1),
+        wetBulbC: round(meanTemp('wet_bulb_temperature_2m', index) ?? tempC, 1),
         precipMm: round(combinePrecip(precipMm) ?? 0, 2),
         windKmh: round(windKmh, 0),
         gustKmh: round(mean('wind_gusts_10m', index) ?? windKmh * 1.6, 0),

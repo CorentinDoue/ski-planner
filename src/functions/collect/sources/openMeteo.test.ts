@@ -64,6 +64,37 @@ describe('soleil et rayonnement', () => {
   });
 });
 
+describe('température', () => {
+  const withTemps = (
+    temps: Partial<Record<ModelId, number>>,
+    wetBulbs: Partial<Record<ModelId, number>> = {},
+  ) => {
+    const location = oneHour({ icon_seamless: 100 });
+    for (const model of MODELS) {
+      location.hourly[`temperature_2m_${model}`] = [temps[model] ?? null];
+      location.hourly[`wet_bulb_temperature_2m_${model}`] = [
+        wetBulbs[model] ?? null,
+      ];
+    }
+    return toHourlyInputs(location)[0];
+  };
+
+  it('compte ICON double, pour l’air comme pour la température humide', () => {
+    const hour = withTemps(
+      { meteofrance_seamless: -6, icon_seamless: -2, ecmwf_ifs025: -6 },
+      { meteofrance_seamless: -8, icon_seamless: -4, ecmwf_ifs025: -8 },
+    );
+    expect(hour?.tempC).toBe(-4);
+    expect(hour?.wetBulbC).toBe(-6);
+  });
+
+  it('continue avec les modèles restants à longue échéance', () => {
+    expect(withTemps({ icon_seamless: -2, ecmwf_ifs025: -5 })?.tempC).toBe(-3);
+    expect(withTemps({ ecmwf_ifs025: -5 })?.tempC).toBe(-5);
+    expect(withTemps({})).toBeUndefined();
+  });
+});
+
 describe('précipitations', () => {
   const rainy = (mm: Record<ModelId, number>) => {
     const location = oneHour({ icon_seamless: 100, ecmwf_ifs025: 100 });

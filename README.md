@@ -168,7 +168,11 @@ complète, et ce qu'il faut relancer après un changement de calcul, est dans
 ## Limites actuelles
 
 - La météo est une moyenne de trois modèles (Météo-France, ICON, européen).
-  Quand ils divergent, la journée est signalée comme incertaine.
+  Quand ils divergent, la journée est signalée comme incertaine. ICON compte
+  double pour la température : c'est le plus juste face aux relevés.
+- Température et rafales prévues ne sont pas corrigées d'après les postes
+  voisins. Essayé sur 16 postes : les rafales se dégradent, trop liées à
+  l'endroit exact, et la limite pluie-neige est moins bien placée.
 - Une pluie ou une chute de neige vue par un seul des trois modèles n'est pas
   retenue (`precip.ts`) : elle compte seulement dans leur désaccord.
 - Le soleil est déduit du rayonnement d'ICON et du modèle européen
