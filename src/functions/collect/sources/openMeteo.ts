@@ -1,5 +1,6 @@
 import {
   cloudLayerAt,
+  combinePrecip,
   stationBands,
   sunshineFromRadiation,
   type BandId,
@@ -140,6 +141,7 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
     if (tempC === null) return [];
     const windKmh = mean('wind_speed_10m', index) ?? 0;
     const freezing = mean('freezing_level_height', index);
+    const precipMm = members('precipitation', index);
     const sunshineS = sunMembers(index);
     // Sans ICON ni modèle européen, mieux vaut Météo-France que pas de soleil.
     const meanSunshineS =
@@ -152,7 +154,7 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
         time,
         tempC: round(tempC, 1),
         wetBulbC: round(mean('wet_bulb_temperature_2m', index) ?? tempC, 1),
-        precipMm: round(mean('precipitation', index) ?? 0, 2),
+        precipMm: round(combinePrecip(precipMm) ?? 0, 2),
         windKmh: round(windKmh, 0),
         gustKmh: round(mean('wind_gusts_10m', index) ?? windKmh * 1.6, 0),
         cloudPct: round(mean('cloud_cover', index) ?? 0, 0),
@@ -162,7 +164,7 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
         freezingLevelM: freezing === null ? null : round(freezing, 0),
         members: {
           sunshineS,
-          precipMm: members('precipitation', index),
+          precipMm,
         },
       },
     ];

@@ -169,6 +169,8 @@ complète, et ce qu'il faut relancer après un changement de calcul, est dans
 
 - La météo est une moyenne de trois modèles (Météo-France, ICON, européen).
   Quand ils divergent, la journée est signalée comme incertaine.
+- Une pluie ou une chute de neige vue par un seul des trois modèles n'est pas
+  retenue (`precip.ts`) : elle compte seulement dans leur désaccord.
 - Le soleil est déduit du rayonnement d'ICON et du modèle européen
   (`sunshine.ts`), avec une relation calée sur les relevés de six postes : la
   durée de soleil d'Open-Meteo et le rayonnement de Météo-France sont trop

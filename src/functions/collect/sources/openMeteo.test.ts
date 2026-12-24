@@ -64,6 +64,36 @@ describe('soleil et rayonnement', () => {
   });
 });
 
+describe('précipitations', () => {
+  const rainy = (mm: Record<ModelId, number>) => {
+    const location = oneHour({ icon_seamless: 100, ecmwf_ifs025: 100 });
+    for (const model of MODELS) {
+      location.hourly[`precipitation_${model}`] = [mm[model]];
+    }
+    return toHourlyInputs(location)[0];
+  };
+
+  it('ne retient pas une averse vue par un seul modèle', () => {
+    const hour = rainy({
+      meteofrance_seamless: 0,
+      icon_seamless: 6,
+      ecmwf_ifs025: 0,
+    });
+    expect(hour?.precipMm).toBe(0);
+    // Elle compte toujours dans le désaccord entre modèles.
+    expect(hour?.members?.precipMm).toEqual([0, 6, 0]);
+  });
+
+  it('garde la moyenne d’une chute vue par deux modèles', () => {
+    const hour = rainy({
+      meteofrance_seamless: 3,
+      icon_seamless: 6,
+      ecmwf_ifs025: 0,
+    });
+    expect(hour?.precipMm).toBe(3);
+  });
+});
+
 describe('heure de calcul des modèles', () => {
   it('lit le départ du dernier calcul, en secondes UTC', () => {
     expect(
