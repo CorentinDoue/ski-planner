@@ -13,6 +13,7 @@ export * from './engine/observed';
 export * from './engine/clouds';
 export * from './engine/score';
 export * from './engine/sky';
+export * from './engine/sunshine';
 export * from './engine/bulletin';
 export * from './engine/snowMap';
 export * from './engine/detail';

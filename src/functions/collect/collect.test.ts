@@ -1,4 +1,4 @@
-import { STATIONS_BY_ID } from '@ou-skier/shared';
+import { SKY_KINDS, STATIONS_BY_ID } from '@ou-skier/shared';
 import { describe, expect, it } from 'vitest';
 import { runCollect } from './run';
 import { gzipSync } from 'node:zlib';
@@ -102,18 +102,33 @@ const fakeFetch = (calls: {
       return new Response('indisponible', { status: 400 });
     }
     const points = url.searchParams.get('latitude')!.split(',').length;
-    // Grille de la carte : prévisions journalières.
-    if (url.searchParams.has('daily')) {
+    // Grille de la carte : quatre jours, neige à minuit. Le meilleur modèle
+    // voit un grand ciel bleu, ICON un ciel bouché.
+    if (url.searchParams.get('models')?.includes('best_match')) {
       calls.map = (calls.map ?? 0) + 1;
-      const daily = {
-        time: ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'],
-        snowfall_sum: [0, 10, 5, 20],
-        weather_code: [0, 73, 3, 85],
-        sunshine_duration: [30000, 0, 10000, 0],
-        daylight_duration: [31000, 31000, 31000, 31000],
+      const snowByDay = [0, 10, 5, 20];
+      const time = snowByDay.flatMap((_, day) =>
+        Array.from(
+          { length: 24 },
+          (_hour, hour) =>
+            `2026-12-${17 + day}T${String(hour).padStart(2, '0')}:00`,
+        ),
+      );
+      const flat = (value: number): number[] => time.map(() => value);
+      const hourly = {
+        time,
+        snowfall_best_match: time.map((_, index) =>
+          index % 24 === 0 ? snowByDay[index / 24] : 0,
+        ),
+        rain_best_match: flat(0),
+        precipitation_best_match: flat(0),
+        shortwave_radiation_best_match: flat(360),
+        terrestrial_radiation_best_match: flat(500),
+        shortwave_radiation_icon_seamless: flat(100),
+        terrestrial_radiation_icon_seamless: flat(500),
       };
       return new Response(
-        JSON.stringify(Array(points).fill({ elevation: 1500, daily })),
+        JSON.stringify(Array(points).fill({ elevation: 1500, hourly })),
       );
     }
     calls.meteo += 1;
@@ -130,8 +145,8 @@ const fakeFetch = (calls: {
       cloud_cover_low: 0,
       wind_speed_10m: 10,
       wind_gusts_10m: 20,
-      sunshine_duration: 3600,
       shortwave_radiation: 200,
+      terrestrial_radiation: 280,
     };
     const hourly: Record<string, unknown> = { time };
     for (const model of MODELS) {
@@ -252,6 +267,8 @@ describe('runCollect', () => {
     ]);
     // Cumul de trois jours : 17, 18 et 19 décembre.
     expect(map.days[0].freshCm[0]).toBe(15);
+    // Le soleil vient d'ICON, pas du modèle qui donne la neige.
+    expect(SKY_KINDS[map.days[0].sky[0]]).toBe('cloud');
     expect(map.points.map((point: { kind: string }) => point.kind)).toEqual([
       'post',
       'post',

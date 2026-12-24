@@ -138,8 +138,9 @@ export interface GridWeather {
   days: {
     date: string;
     snowfallCm: number[];
-    weatherCode: number[];
-    sunFrac: number[];
+    /** Relevés antérieurs seulement : repli quand `windows` manque. */
+    weatherCode?: number[];
+    sunFrac?: number[];
     /**
      * Journée de ski (8 h–17 h) puis ses trois créneaux, d'après les
      * prévisions horaires. Absent des relevés antérieurs.
@@ -265,7 +266,10 @@ export const buildSnowMap = (args: {
           ? skyIndexes(skiDay)
           : cells.map((_, cell) =>
               SKY_KINDS.indexOf(
-                skyFromCode(day.weatherCode[cell] ?? 3, day.sunFrac[cell] ?? 0),
+                skyFromCode(
+                  day.weatherCode?.[cell] ?? 3,
+                  day.sunFrac?.[cell] ?? 0,
+                ),
               ),
             ),
         ...(slots.length === SLOTS.length ? { slots } : {}),

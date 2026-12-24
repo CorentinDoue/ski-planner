@@ -1,6 +1,68 @@
 import type { StationBandWeather } from '@ou-skier/shared';
 import { describe, expect, it } from 'vitest';
-import { readOpenMeteoData, toModelRun } from './openMeteo';
+import {
+  MODELS,
+  buildUrl,
+  readOpenMeteoData,
+  toHourlyInputs,
+  toModelRun,
+} from './openMeteo';
+
+type ModelId = (typeof MODELS)[number];
+
+/** Une heure de réponse Open-Meteo, avec le rayonnement au sol de chaque modèle. */
+const oneHour = (groundWm2: Partial<Record<ModelId, number>>) => ({
+  hourly: {
+    time: ['2026-12-20T12:00'],
+    ...Object.fromEntries(
+      MODELS.flatMap((model) => [
+        [`temperature_2m_${model}`, [-4]],
+        [`shortwave_radiation_${model}`, [groundWm2[model] ?? null]],
+        [`terrestrial_radiation_${model}`, [500]],
+      ]),
+    ),
+  } as { time: string[] } & Record<string, (number | null)[]>,
+});
+
+describe('soleil et rayonnement', () => {
+  it('demande le rayonnement, pas la durée de soleil d’Open-Meteo', () => {
+    const url = buildUrl([
+      { stationId: 'x', band: 'low', altM: 1500, lat: 45, lon: 6 },
+    ]);
+    const hourly = new URL(url).searchParams.get('hourly')?.split(',');
+    expect(hourly).toContain('shortwave_radiation');
+    expect(hourly).toContain('terrestrial_radiation');
+    expect(hourly).not.toContain('sunshine_duration');
+  });
+
+  it('écarte Météo-France, trop ensoleillé', () => {
+    const [hour] = toHourlyInputs(
+      oneHour({
+        meteofrance_seamless: 380,
+        icon_seamless: 100,
+        ecmwf_ifs025: 100,
+      }),
+    );
+    expect(hour?.swRadWm2).toBe(100);
+    expect(hour?.sunshineS).toBeLessThan(60);
+    // Le désaccord sur le soleil se juge aussi sans lui.
+    expect(hour?.members?.sunshineS).toHaveLength(2);
+    expect(hour?.members?.precipMm).toHaveLength(3);
+  });
+
+  it('continue avec le modèle restant quand l’autre s’arrête', () => {
+    const [hour] = toHourlyInputs(oneHour({ ecmwf_ifs025: 360 }));
+    expect(hour?.swRadWm2).toBe(360);
+    expect(hour?.sunshineS).toBeGreaterThan(3400);
+    expect(hour?.members?.sunshineS[0]).toBeNull();
+  });
+
+  it('se rabat sur Météo-France plutôt que d’annoncer un ciel bouché', () => {
+    const [hour] = toHourlyInputs(oneHour({ meteofrance_seamless: 360 }));
+    expect(hour?.swRadWm2).toBe(360);
+    expect(hour?.sunshineS).toBeGreaterThan(3400);
+  });
+});
 
 describe('heure de calcul des modèles', () => {
   it('lit le départ du dernier calcul, en secondes UTC', () => {

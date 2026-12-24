@@ -1,6 +1,7 @@
 import {
   cloudLayerAt,
   stationBands,
+  sunshineFromRadiation,
   type BandId,
   type CloudLevel,
   type HourlyInput,
@@ -19,8 +20,8 @@ const HOURLY_VARIABLES = [
   'cloud_cover_low',
   'wind_speed_10m',
   'wind_gusts_10m',
-  'sunshine_duration',
   'shortwave_radiation',
+  'terrestrial_radiation',
 ] as const;
 /**
  * Modèles moyennés heure par heure. Aucun n'est fiable seul en montagne :
@@ -32,6 +33,13 @@ export const MODELS = [
   'icon_seamless',
   'ecmwf_ifs025',
 ] as const;
+type Model = (typeof MODELS)[number];
+/**
+ * Modèles retenus pour le rayonnement et le soleil. Météo-France en est exclu :
+ * comparé aux relevés des postes, son rayonnement est trop fort de près de
+ * 30 %, deux fois plus que celui des deux autres.
+ */
+const SUN_MODELS: readonly Model[] = ['icon_seamless', 'ecmwf_ifs025'];
 /** Jours passés récupérés pour initialiser l'état de la neige. */
 const PAST_DAYS = 10;
 const FORECAST_DAYS = 16;
@@ -94,16 +102,37 @@ const round = (value: number, digits: number): number => {
 
 export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
   const { hourly } = location;
+  const valueOf = (
+    variable: Variable,
+    model: Model,
+    index: number,
+  ): number | null => hourly[`${variable}_${model}`]?.[index] ?? null;
   /** Valeur de chaque modèle pour une variable à une heure donnée. */
-  const members = (variable: Variable, index: number): (number | null)[] =>
-    MODELS.map((model) => hourly[`${variable}_${model}`]?.[index] ?? null);
-  const mean = (variable: Variable, index: number): number | null => {
-    const values = members(variable, index).filter(
-      (value): value is number => value !== null,
-    );
+  const members = (
+    variable: Variable,
+    index: number,
+    models: readonly Model[] = MODELS,
+  ): (number | null)[] =>
+    models.map((model) => valueOf(variable, model, index));
+  /** Secondes de soleil dans l'heure selon chaque modèle. */
+  const sunMembers = (
+    index: number,
+    models: readonly Model[] = SUN_MODELS,
+  ): (number | null)[] =>
+    models.map((model) => {
+      const ground = valueOf('shortwave_radiation', model, index);
+      const top = valueOf('terrestrial_radiation', model, index);
+      return ground === null || top === null
+        ? null
+        : sunshineFromRadiation(ground, top);
+    });
+  const meanOf = (list: (number | null)[]): number | null => {
+    const values = list.filter((value): value is number => value !== null);
     if (values.length === 0) return null;
     return values.reduce((total, value) => total + value, 0) / values.length;
   };
+  const mean = (variable: Variable, index: number): number | null =>
+    meanOf(members(variable, index));
 
   return hourly.time.flatMap((time, index): HourlyInput[] => {
     const tempC = mean('temperature_2m', index);
@@ -111,6 +140,13 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
     if (tempC === null) return [];
     const windKmh = mean('wind_speed_10m', index) ?? 0;
     const freezing = mean('freezing_level_height', index);
+    const sunshineS = sunMembers(index);
+    // Sans ICON ni modèle européen, mieux vaut Météo-France que pas de soleil.
+    const meanSunshineS =
+      meanOf(sunshineS) ?? meanOf(sunMembers(index, MODELS));
+    const swRadWm2 =
+      meanOf(members('shortwave_radiation', index, SUN_MODELS)) ??
+      mean('shortwave_radiation', index);
     return [
       {
         time,
@@ -121,11 +157,11 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
         gustKmh: round(mean('wind_gusts_10m', index) ?? windKmh * 1.6, 0),
         cloudPct: round(mean('cloud_cover', index) ?? 0, 0),
         cloudLowPct: round(mean('cloud_cover_low', index) ?? 0, 0),
-        sunshineS: round(mean('sunshine_duration', index) ?? 0, 0),
-        swRadWm2: round(mean('shortwave_radiation', index) ?? 0, 0),
+        sunshineS: round(meanSunshineS ?? 0, 0),
+        swRadWm2: round(swRadWm2 ?? 0, 0),
         freezingLevelM: freezing === null ? null : round(freezing, 0),
         members: {
-          sunshineS: members('sunshine_duration', index),
+          sunshineS,
           precipMm: members('precipitation', index),
         },
       },
