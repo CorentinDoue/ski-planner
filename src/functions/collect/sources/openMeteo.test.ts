@@ -4,11 +4,15 @@ import {
   MODELS,
   buildUrl,
   readOpenMeteoData,
-  toHourlyInputs,
+  toHourlyInputs as convert,
   toModelRun,
 } from './openMeteo';
 
 type ModelId = (typeof MODELS)[number];
+
+/** Conversion à une altitude où les trois modèles comptent. */
+const toHourlyInputs = (location: Parameters<typeof convert>[0]) =>
+  convert(location, 1200);
 
 /** Une heure de réponse Open-Meteo, avec le rayonnement au sol de chaque modèle. */
 const oneHour = (groundWm2: Partial<Record<ModelId, number>>) => ({
@@ -92,6 +96,34 @@ describe('température', () => {
     expect(withTemps({ icon_seamless: -2, ecmwf_ifs025: -5 })?.tempC).toBe(-3);
     expect(withTemps({ ecmwf_ifs025: -5 })?.tempC).toBe(-5);
     expect(withTemps({})).toBeUndefined();
+  });
+});
+
+describe('fin d’ICON en altitude', () => {
+  // Deux heures avec tous les modèles, puis le modèle européen seul.
+  const location = (() => {
+    const base = oneHour({ icon_seamless: 100, ecmwf_ifs025: 100 });
+    const series: Record<string, (number | null)[]> = {
+      temperature_2m_meteofrance_seamless: [-9, -9, null],
+      temperature_2m_icon_seamless: [-6, -6, null],
+      temperature_2m_ecmwf_ifs025: [-9, -9, -10],
+      wet_bulb_temperature_2m_icon_seamless: [-7, -7, null],
+      wet_bulb_temperature_2m_ecmwf_ifs025: [-10, -10, -11],
+    };
+    Object.assign(base.hourly, series);
+    base.hourly.time = [12, 13, 14].map((hour) => `2026-12-20T${hour}:00`);
+    return base;
+  })();
+
+  it('raccorde la température au lieu de la faire chuter', () => {
+    const hours = convert(location, 2400);
+    expect(hours.map((hour) => hour.tempC)).toEqual([-6, -6, -7]);
+    // La température humide, qui départage pluie et neige, n'est pas corrigée.
+    expect(hours[2]?.wetBulbC).toBe(-11);
+  });
+
+  it('ne raccorde rien en bas, où le modèle européen n’est pas biaisé', () => {
+    expect(convert(location, 1200)[2]?.tempC).toBe(-10);
   });
 });
 

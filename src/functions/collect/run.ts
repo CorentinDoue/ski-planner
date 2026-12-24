@@ -12,6 +12,7 @@ import {
   type Station,
   type StationBandWeather,
   type StationObservation,
+  type VerificationSummary,
 } from '@ou-skier/shared';
 import type { MeteoFranceObs } from './sources/meteoFranceObs';
 import { readSkiradar, type SkiradarData } from './sources/skiradar';
@@ -19,6 +20,7 @@ import { isDue } from './schedule';
 import { SOURCES, type Source } from './sources/registry';
 import { KEYS, type Storage } from './storage';
 import { readOpenMeteoData, type OpenMeteoData } from './sources/openMeteo';
+import { recentVerification, verifyForecasts } from './verify';
 
 interface SourceState {
   lastSuccessAt?: string;
@@ -41,6 +43,8 @@ export interface CollectResult {
   skipped: string[];
   failed: Record<string, string>;
   published: boolean;
+  /** Erreurs des prévisions sur les trente derniers jours */
+  verification?: VerificationSummary[];
 }
 
 const sameStations = (stored: string[], stations: Station[]): boolean =>
@@ -240,6 +244,18 @@ export const runCollect = async (args: {
       now,
     });
     await storage.put(KEYS.map, JSON.stringify(map), publicCache);
+  }
+
+  // La vérification est un plus : son échec ne doit rien bloquer. De nouveaux
+  // relevés n'arrivent qu'une fois par jour.
+  try {
+    if (posts && result.refreshed.includes(SOURCES.meteoFranceObs.id)) {
+      await verifyForecasts({ storage, now, posts: posts.data.byStation });
+    }
+    const summary = await recentVerification(storage, now);
+    if (summary.length > 0) result.verification = summary;
+  } catch (error) {
+    console.warn('Vérification des prévisions impossible :', error);
   }
 
   await storage.put(KEYS.state, JSON.stringify(state, null, 2));

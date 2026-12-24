@@ -15,6 +15,8 @@ export const KEYS = {
   map: 'data/map.json',
   station: (stationId: string): string => `data/stations/${stationId}.json`,
   state: 'state/sources.json',
+  /** Écarts entre prévisions et relevés, jour par jour (non public) */
+  verification: 'verification/history.json',
   latest: (sourceId: string): string => `latest/${sourceId}.json`,
   raw: (sourceId: string, date: string, hour: number): string =>
     `raw/${sourceId}/${date}/${String(hour).padStart(2, '0')}.json`,

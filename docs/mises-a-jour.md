@@ -16,7 +16,7 @@ créneau, soit dix minutes après l'heure indiquée.
 | --------------------------------- | ---------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------ |
 | Open-Meteo, stations              | Prévisions horaires de trois modèles, dix jours passés et seize à venir, par station     | 5 h, 11 h, 17 h, 21 h | Les modèles sont recalculés quelques fois par jour           |
 | Open-Meteo, carte                 | Chutes de neige et ciel sur les 2 967 mailles de la carte, sept jours                    | 6 h, 17 h             | Vue d'ensemble ; lecture la plus coûteuse en quota           |
-| Postes Météo-France (open data)   | Relevés horaires réels : température, précipitations, hauteur de neige                   | 8 h                   | Fichiers régénérés une fois par jour, tôt le matin           |
+| Postes Météo-France (open data)   | Relevés horaires réels : température, précipitations, hauteur de neige, soleil           | 8 h                   | Fichiers régénérés une fois par jour, tôt le matin           |
 | Skipass                           | Bulletin d'enneigement des stations, risque d'avalanche annoncé                          | 8 h, 11 h             | Publié une fois par jour dans la matinée                     |
 | SkiRadar                          | Pistes et remontées ouvertes, damage, hauteurs ; fiche de la station (domaine, forfaits) | 9 h, 11 h             | Les bulletins tombent entre 8 h et 10 h                      |
 | Bulletin d'avalanche Météo-France | Risque par massif et par altitude                                                        | 17 h                  | Rédigé une fois par jour, publié vers 16 h pour le lendemain |
@@ -53,6 +53,27 @@ Ce que cela donne pour qui consulte le site :
 - **En fin d'après-midi pour le lendemain** : prévisions, carte et bulletin
   d'avalanche de 17 h.
 - **Le soir** : dernières prévisions à 21 h.
+
+## Vérification des prévisions
+
+Après la lecture des postes Météo-France (8 h), les trois derniers jours
+écoulés sont comparés aux prévisions archivées à 5 h le jour même, la veille et
+l'avant-veille (`src/functions/collect/verify.ts`). Rien n'est relu chez
+Open-Meteo : tout vient du stockage. Un jour déjà vérifié n'est pas refait.
+
+L'historique (400 jours) est dans `verification/history.json`, non public. Le
+résumé des trente derniers jours est à la fin de ce qu'affiche
+`pnpm collect:prod` (ou `pnpm collect:local`), sous `verification` :
+
+- `leadDays` : 0 pour le jour même, 1 pour le lendemain, 2 pour le surlendemain ;
+- `meanError` : l'erreur moyenne ; `bias` : la même avec son signe, positive
+  quand on en annonce trop ;
+- `count` : le nombre de comparaisons (jours × postes).
+
+À savoir pour lire ces chiffres : un poste n'est pas au même endroit que la
+station, surtout pour les rafales ; le soleil n'est mesuré que par quelques
+postes ; la neige n'est jugée que les jours froids où il en était annoncé ou
+mesuré au moins 3 cm. Mieux vaut suivre leur évolution que leur niveau.
 
 ## Dans le navigateur
 

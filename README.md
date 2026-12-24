@@ -95,6 +95,10 @@ En bref :
   OpenStreetMap, chargées directement par le navigateur.
 - Quand le bulletin d'une station ne donne pas de hauteur de neige, elle est
   estimée de la même façon d'après les postes voisins.
+- Chaque matin, les prévisions archivées sont comparées aux relevés des postes
+  (`verification.ts`) : température, rafales, soleil, précipitations et neige,
+  du jour même au surlendemain. Voir
+  [docs/mises-a-jour.md](docs/mises-a-jour.md#vérification-des-prévisions).
 - Le calcul est fait de fonctions pures dans `shared/src/engine` :
   1. `snowpack.ts` fait évoluer la surface de neige heure par heure par un
      bilan d'énergie simplifié (température humide, soleil absorbé,
@@ -168,8 +172,12 @@ complète, et ce qu'il faut relancer après un changement de calcul, est dans
 ## Limites actuelles
 
 - La météo est une moyenne de trois modèles (Météo-France, ICON, européen).
-  Quand ils divergent, la journée est signalée comme incertaine. ICON compte
-  double pour la température : c'est le plus juste face aux relevés.
+  Quand ils divergent, la journée est signalée comme incertaine. Pour la
+  température (`temperature.ts`), ICON compte double et prend toute la place
+  en altitude, où les deux autres sont trop froids.
+- Les modèles annoncent trop de neige : une chute prévue est réduite d'un quart
+  (`forecastSnowFactor`), une chute mesurée non. Il en reste un peu plus que ce
+  que mesurent les postes, et de grosses chutes peuvent être sous-estimées.
 - Température et rafales prévues ne sont pas corrigées d'après les postes
   voisins. Essayé sur 16 postes : les rafales se dégradent, trop liées à
   l'endroit exact, et la limite pluie-neige est moins bien placée.

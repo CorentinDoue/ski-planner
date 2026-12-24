@@ -4,7 +4,12 @@ import type { BandDay, HourlyInput, Practice } from '../types';
 import { buildBandDays } from './daily';
 import { confidenceFor, observedDepthAt } from './forecast';
 import { scorePractice } from './score';
-import { simulateSnowpack, snowFraction, snowRatio } from './snowpack';
+import {
+  SNOW_PARAMS,
+  simulateSnowpack,
+  snowFraction,
+  snowRatio,
+} from './snowpack';
 import { dayWeather } from './weather';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -74,6 +79,28 @@ describe('briques physiques', () => {
     expect(snowFraction(-1)).toBe(1);
     expect(snowFraction(2)).toBe(0);
     expect(snowFraction(0.75)).toBeCloseTo(0.5);
+  });
+
+  it('réduit une chute prévue, pas une chute mesurée', () => {
+    const forecast = makeHours([SNOWING]);
+    const measured = forecast.map((hour) => ({
+      ...hour,
+      precipObserved: true,
+    }));
+    const total = (hours: HourlyInput[]): number =>
+      simulateSnowpack(hours).reduce((sum, hour) => sum + hour.snowCm, 0);
+    expect(total(forecast) / total(measured)).toBeCloseTo(
+      SNOW_PARAMS.forecastSnowFactor,
+    );
+    // La pluie, elle, ne change pas.
+    const rain = (hours: HourlyInput[]): number =>
+      simulateSnowpack(hours).reduce((sum, hour) => sum + hour.rainMm, 0);
+    expect(rain(makeHours([RAINING]))).toBeGreaterThan(0);
+    expect(rain(makeHours([RAINING]))).toBeCloseTo(
+      rain(
+        makeHours([RAINING]).map((hour) => ({ ...hour, precipObserved: true })),
+      ),
+    );
   });
 
   it('donne une neige plus légère par temps froid', () => {
@@ -254,6 +281,7 @@ describe('barème de la lumière', () => {
  */
 describe('semaine de référence', () => {
   const station = STATIONS_BY_ID['chamrousse']!;
+  // Une semaine vécue : ce qui est tombé, et non ce qui était prévu.
   const hours = makeHours([
     SUNNY_COLD,
     SNOWING,
@@ -263,7 +291,7 @@ describe('semaine de référence', () => {
     MILD_CLOUDY,
     RAINING,
     (hour) => ({ ...SUNNY_COLD(hour), gustKmh: 100 }),
-  ]);
+  ]).map((hour) => ({ ...hour, precipObserved: true }));
   const days = buildBandDays(2000, hours, '2026-12-02', {
     cm: 100,
     date: '2026-12-01',

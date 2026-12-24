@@ -1,7 +1,7 @@
 import type { HourlyInput, WeatherPostSeries } from '../types';
 
 /** Baisse de température avec l'altitude (°C par mètre). */
-const LAPSE_RATE = 0.0055;
+export const LAPSE_RATE = 0.0055;
 
 /**
  * Température humide d'après la température et l'humidité relative
@@ -64,7 +64,10 @@ export const applyObservedWeather = (
           ? Math.round((hour.wetBulbC + tempC - hour.tempC) * 10) / 10
           : Math.round(wetBulbFrom(tempC, temp.hour.humidityPct) * 10) / 10;
     }
-    if (precip) merged.precipMm = precip.hour.precipMm as number;
+    if (precip) {
+      merged.precipMm = precip.hour.precipMm as number;
+      merged.precipObserved = true;
+    }
     if (wind) {
       merged.windKmh = wind.hour.windKmh as number;
       merged.gustKmh = wind.hour.gustKmh ?? merged.windKmh * 1.6;

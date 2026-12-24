@@ -85,6 +85,8 @@ export interface HourlyInput {
   rainSnowMarginM?: number;
   /** Heure corrigée par un relevé réel d'un poste météo */
   observed?: boolean;
+  /** Précipitations mesurées par un pluviomètre, et non prévues */
+  precipObserved?: boolean;
   /** Valeur de chaque modèle, pour mesurer leur désaccord */
   members?: {
     sunshineS: (number | null)[];
@@ -147,6 +149,8 @@ export interface ObservedHour {
   windKmh?: number;
   gustKmh?: number;
   snowDepthCm?: number;
+  /** Secondes de soleil dans l'heure, mesurées par quelques postes seulement */
+  sunshineS?: number;
 }
 
 /** Série de relevés d'un poste météo proche d'une station. */

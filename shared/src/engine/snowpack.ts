@@ -16,6 +16,14 @@ export const SNOW_PARAMS = {
    */
   snowBelowWetBulbC: 0,
   rainAboveWetBulbC: 1.5,
+  /**
+   * Part gardée d'une chute prévue par les modèles. Face aux hauteurs mesurées,
+   * ils en annoncent environ 1,6 fois plus que mesuré. On en garde un peu plus
+   * que la mesure, car la neige au sol se tasse entre deux relevés. Une chute
+   * mesurée par un pluviomètre n'est pas réduite : il en manque une partie, ce
+   * qui compense déjà.
+   */
+  forecastSnowFactor: 0.75,
   /** Au-dessus de cette température humide, la neige tombe humide : pas de poudreuse. */
   drySnowMaxWetBulbC: -0.5,
 
@@ -66,7 +74,7 @@ export const SNOW_PARAMS = {
   coverCrustCm: 5,
 
   /** Évolution de la hauteur totale : part d'une chute qui reste une fois tassée. */
-  depthGainRatio: 0.5,
+  depthGainRatio: 0.6,
   depthMeltCmPerDegreeHour: 0.15,
   depthRainCmPerMm: 0.3,
 };
@@ -155,7 +163,11 @@ export const simulateSnowpack = (hours: HourlyInput[]): HourlySnow[] => {
       hour.rainSnowMarginM === undefined
         ? snowFraction(hour.wetBulbC)
         : snowFractionAtMargin(hour.rainSnowMarginM);
-    const snowCm = hour.precipMm * fraction * snowRatio(hour.tempC);
+    const snowCm =
+      hour.precipMm *
+      fraction *
+      snowRatio(hour.tempC) *
+      (hour.precipObserved ? 1 : p.forecastSnowFactor);
     const rainMm = hour.precipMm * (1 - fraction);
 
     const mildness = Math.min(

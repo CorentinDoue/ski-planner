@@ -167,6 +167,7 @@ describe('relevés réels', () => {
     expect(hour.tempC).toBeLessThan(-1.3);
     // La Nivôse ne mesure ni pluie ni vent : repli sur le poste bas.
     expect(hour.precipMm).toBe(4);
+    expect(hour.precipObserved).toBe(true);
     expect(hour.gustKmh).toBe(55);
     expect(hour.observed).toBe(true);
   });
@@ -193,7 +194,7 @@ describe('relevés réels', () => {
       },
     ];
     const modelled = makeHours(2, (day, hour) =>
-      day === 0 && hour >= 10 && hour < 16 ? { precipMm: 2 } : {},
+      day === 0 && hour >= 10 && hour < 16 ? { precipMm: 3 } : {},
     );
     const withModel = buildBandDays(2000, modelled, '2026-12-02');
     const withObs = buildBandDays(

@@ -138,6 +138,7 @@ export const readPosts = async (
     const tempC = toNumber(cell('T'));
     const humidityPct = toNumber(cell('U'));
     const precipMm = toNumber(cell('RR1'));
+    const sunshineMin = toNumber(cell('INS'));
     if (tempC !== undefined) hour.tempC = tempC;
     if (humidityPct !== undefined) hour.humidityPct = humidityPct;
     if (precipMm !== undefined) hour.precipMm = precipMm;
@@ -145,6 +146,8 @@ export const readPosts = async (
     if (wind !== undefined) hour.windKmh = Math.round(wind * 3.6);
     if (gust !== undefined) hour.gustKmh = Math.round(gust * 3.6);
     if (snowDepthCm !== undefined) hour.snowDepthCm = snowDepthCm;
+    // Ensoleillement en minutes dans le fichier.
+    if (sunshineMin !== undefined) hour.sunshineS = sunshineMin * 60;
     post.hours.push(hour);
   }
   for (const post of posts.values()) {

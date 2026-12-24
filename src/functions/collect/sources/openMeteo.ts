@@ -1,6 +1,8 @@
 import {
   cloudLayerAt,
   combinePrecip,
+  combineTemperature,
+  otherModelsWeight,
   stationBands,
   sunshineFromRadiation,
   type BandId,
@@ -41,18 +43,9 @@ type Model = (typeof MODELS)[number];
  * 30 %, deux fois plus que celui des deux autres.
  */
 const SUN_MODELS: readonly Model[] = ['icon_seamless', 'ecmwf_ifs025'];
-/**
- * Poids des modèles pour la température (et la température humide, qui doit
- * rester cohérente avec elle). ICON compte double : comparé aux relevés des
- * postes, il est le plus juste des trois, et les deux autres sont en moyenne
- * trop froids, surtout au-dessus de 2 000 m. Une donnée d'entrée, la même
- * pour les trois pratiques.
- */
-const TEMP_WEIGHTS: Record<Model, number> = {
-  meteofrance_seamless: 1,
-  icon_seamless: 2,
-  ecmwf_ifs025: 1,
-};
+/** Modèle de référence pour la température (voir `temperature.ts`). */
+const ICON: Model = 'icon_seamless';
+const OTHER_MODELS = MODELS.filter((model) => model !== ICON);
 /** Jours passés récupérés pour initialiser l'état de la neige. */
 const PAST_DAYS = 10;
 const FORECAST_DAYS = 16;
@@ -113,7 +106,10 @@ const round = (value: number, digits: number): number => {
   return Math.round(value * factor) / factor;
 };
 
-export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
+export const toHourlyInputs = (
+  location: OpenMeteoLocation,
+  altM: number,
+): HourlyInput[] => {
   const { hourly } = location;
   const valueOf = (
     variable: Variable,
@@ -147,24 +143,44 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
   const mean = (variable: Variable, index: number): number | null =>
     meanOf(members(variable, index));
 
-  /** Moyenne pondérée des modèles qui vont jusqu'à cette heure. */
-  const meanTemp = (
+  const combined = (
     variable: 'temperature_2m' | 'wet_bulb_temperature_2m',
     index: number,
-  ): number | null => {
-    let total = 0;
-    let weights = 0;
-    for (const model of MODELS) {
-      const value = valueOf(variable, model, index);
-      if (value === null) continue;
-      total += value * TEMP_WEIGHTS[model];
-      weights += TEMP_WEIGHTS[model];
-    }
-    return weights === 0 ? null : total / weights;
+  ): number | null =>
+    combineTemperature(
+      valueOf(variable, ICON, index),
+      members(variable, index, OTHER_MODELS),
+      altM,
+    );
+  /**
+   * Après la fin d'ICON (sept jours), il ne reste que le modèle européen, trop
+   * froid en altitude : sans raccord, la tendance se refroidirait d'un coup de
+   * près de 3 °C. On garde l'écart moyen constaté tant que les deux existent.
+   */
+  const handoverC = ((): number => {
+    const gaps = hourly.time.flatMap((_, index): number[] => {
+      const european = valueOf('temperature_2m', 'ecmwf_ifs025', index);
+      const tempC = combined('temperature_2m', index);
+      return european === null ||
+        tempC === null ||
+        valueOf('temperature_2m', ICON, index) === null
+        ? []
+        : [tempC - european];
+    });
+    return (meanOf(gaps) ?? 0) * (1 - otherModelsWeight(altM));
+  })();
+  const tempAt = (index: number): number | null => {
+    const tempC = combined('temperature_2m', index);
+    const alone = MODELS.every(
+      (model) =>
+        (valueOf('temperature_2m', model, index) !== null) ===
+        (model === 'ecmwf_ifs025'),
+    );
+    return tempC !== null && alone ? tempC + handoverC : tempC;
   };
 
   return hourly.time.flatMap((time, index): HourlyInput[] => {
-    const tempC = meanTemp('temperature_2m', index);
+    const tempC = tempAt(index);
     // Au-delà de l'horizon de tous les modèles, on s'arrête là.
     if (tempC === null) return [];
     const windKmh = mean('wind_speed_10m', index) ?? 0;
@@ -181,7 +197,12 @@ export const toHourlyInputs = (location: OpenMeteoLocation): HourlyInput[] => {
       {
         time,
         tempC: round(tempC, 1),
-        wetBulbC: round(meanTemp('wet_bulb_temperature_2m', index) ?? tempC, 1),
+        // Sans raccord : elle départage pluie et neige, et le modèle européen
+        // seul y réussit mieux que corrigé.
+        wetBulbC: round(
+          Math.min(tempC, combined('wet_bulb_temperature_2m', index) ?? tempC),
+          1,
+        ),
         precipMm: round(combinePrecip(precipMm) ?? 0, 2),
         windKmh: round(windKmh, 0),
         gustKmh: round(mean('wind_gusts_10m', index) ?? windKmh * 1.6, 0),
@@ -341,7 +362,10 @@ export const fetchOpenMeteo = async (
         stationId: point.stationId,
         band: point.band,
         altM: point.altM,
-        hours: toHourlyInputs(locations[index] as OpenMeteoLocation),
+        hours: toHourlyInputs(
+          locations[index] as OpenMeteoLocation,
+          point.altM,
+        ),
       });
     });
   }
